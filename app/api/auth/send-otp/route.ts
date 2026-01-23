@@ -52,7 +52,7 @@ export async function POST(request: Request) {
             success: true,
             message: 'Verification code sent',
             // For demo purposes only - remove in production
-            demo_otp: process.env.NODE_ENV === 'development' ? otp : undefined,
+            demo_otp: otp, // Always return for hackathon/testing
         });
     } catch (error) {
         console.error('Send OTP error:', error);

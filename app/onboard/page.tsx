@@ -80,9 +80,11 @@ function OnboardingContent() {
                 throw new Error(data.error || 'Failed to send code');
             }
 
-            // For demo: show OTP in console
+            // For demo: show OTP in console and alert
             if (data.demo_otp) {
                 console.log(`Demo OTP: ${data.demo_otp}`);
+                // Temporary hackathon helper
+                alert(`Your verification code is: ${data.demo_otp}`);
             }
 
             setStep('otp');
