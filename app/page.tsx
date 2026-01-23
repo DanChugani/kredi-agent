@@ -101,7 +101,7 @@ export default function HomePage() {
         </Link>
 
         <Link
-          href="/dashboard"
+          href="/onboard"
           className="block w-full py-4 px-6 bg-gray-800 hover:bg-gray-700 text-white font-semibold rounded-xl text-center transition-colors"
         >
           I Already Have an Account

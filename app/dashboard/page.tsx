@@ -17,7 +17,7 @@ export default function DashboardPage() {
 
     useEffect(() => {
         if (!user) {
-            router.push('/onboard');
+            router.push('/');
             return;
         }
 
