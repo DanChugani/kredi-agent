@@ -31,10 +31,10 @@ export function PhoneInput({
 
     // Auto-detect country code
     useEffect(() => {
-        fetch('https://ipapi.co/json/')
+        fetch('/api/geo')
             .then(res => res.json())
             .then(data => {
-                const code = data.country_calling_code;
+                const code = data.calling_code;
                 // Check if we support this code
                 const supported = countryCodes.find(c => c.code === code);
                 if (supported) {
@@ -42,7 +42,7 @@ export function PhoneInput({
                 }
             })
             .catch(err => console.debug('Country detection failed', err));
-    });
+    }, []);
 
     const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const phone = e.target.value.replace(/\D/g, '');

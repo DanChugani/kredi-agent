@@ -28,10 +28,10 @@ function OnboardingContent() {
 
     // Initial country detection for default selection
     useEffect(() => {
-        fetch('https://ipapi.co/json/')
+        fetch('/api/geo')
             .then(res => res.json())
             .then(data => {
-                const detected = COUNTRIES.find(c => c.code === data.country_calling_code);
+                const detected = COUNTRIES.find(c => c.code === data.calling_code);
                 if (detected) setCountryCode(detected.code); // Store call prefix to match phone
             })
             .catch(() => { }); // Silent fail
