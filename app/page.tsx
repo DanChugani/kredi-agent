@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import Image from 'next/image';
 import { motion } from 'framer-motion';
 
 export default function HomePage() {
@@ -13,9 +14,13 @@ export default function HomePage() {
         transition={{ duration: 0.5 }}
         className="mb-8"
       >
-        <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-emerald-400 to-emerald-600 flex items-center justify-center shadow-lg shadow-emerald-500/20">
-          <span className="text-4xl font-bold text-white">K</span>
-        </div>
+        <Image
+          src="/icon.png"
+          alt="Kredi"
+          width={80}
+          height={80}
+          className="rounded-2xl shadow-lg"
+        />
       </motion.div>
 
       {/* Title */}

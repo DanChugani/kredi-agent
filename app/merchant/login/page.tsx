@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
+import Image from 'next/image';
 import { PhoneInput } from '@/components/user/PhoneInput';
 import { OTPInput } from '@/components/user/OTPInput';
 import { useMerchantAuth } from '@/hooks/useAuth';
@@ -80,12 +81,16 @@ export default function MerchantLoginPage() {
             >
                 {/* Logo */}
                 <div className="flex items-center justify-center gap-3 mb-8">
-                    <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-emerald-400 to-emerald-600 flex items-center justify-center">
-                        <span className="text-2xl font-bold text-white">K</span>
-                    </div>
+                    <Image
+                        src="/icon.png"
+                        alt="Kredi"
+                        width={48}
+                        height={48}
+                        className="rounded-xl"
+                    />
                     <div>
                         <span className="text-xl font-bold">Kredi</span>
-                        <span className="text-emerald-400 text-sm block">Merchant</span>
+                        <span className="text-[#f5c211] text-sm block">Merchant</span>
                     </div>
                 </div>
 

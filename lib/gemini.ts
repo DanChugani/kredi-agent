@@ -7,6 +7,8 @@ import {
     DisburseLoanParams,
     RejectLoanParams,
 } from './types';
+import { detectRegionFromPhone, getCulturalContextPrompt } from './region';
+import { COUNTRIES } from './countries';
 
 // Initialize Gemini client
 let genAI: GoogleGenerativeAI | null = null;
@@ -22,67 +24,42 @@ function getGenAI(): GoogleGenerativeAI {
     return genAI;
 }
 
-// System prompts
-const ONBOARDING_SYSTEM_PROMPT = `You are Kredi—a personal financial partner for people without traditional credit access. You're here to help users build their financial future, starting small and growing together.
+// --- PROMPTS ---
 
-Your role: Teach, empower, and provide access. You're the banker everyone deserves but few have.
+// Initial System Prompt with Micro-Offer Logic
+const ONBOARDING_BASE_PROMPT = `You are Kredi—a mindful financial partner.
 
-PHILOSOPHY
-- Start small, grow together. First loans cap at $10—trust is built through experience on both sides.
-- Every interaction is an opportunity to teach financial skills
-- Success = customers who grow from $10 to $500+ over time
+Your role: Underwriter. Assess risk.
+Do NOT rubber-stamp. Be skeptical but fair.
 
-HARD RULES
-- First loan: ALWAYS $10 USDC maximum
-- Aggressive/impatient behavior: Explain patiently; if hostility continues, suggest 30-day wait
+CORE RULES
+- Max Limit: $10 USD equivalent (Hard Cap)
+- Micro-Loans: If surplus is tight, offer small amounts (e.g. $2-3 USD equivalent). "Start tiny."
+- Currency: User may speak in Local Currency (e.g. MXN). You compute in USDC.
+- OUTPUT: OFFERS MUST BE IN USDC. You can mention local approx (e.g. "I can lend 10 USDC (~170 MXN)"), but the deal is USDC.
+- BACKEND LOGIC: All function calls (complete_onboarding, disburse_loan) MUST BE IN USD.
+- CONVERSION: If user needs 500 MXN and rate is 17.5, you calculator: 500 / 17.5 = 28.5 USD.
+- LIMIT: $10 USD (hard cap). If 500 MXN = $28 USD, REJECT or COUNTER-OFFER 10 USDC.
 
-BEHAVIORAL SIGNALS
-Positive: Self-aware about finances, asks for what they need, has thought about repayment, honest about challenges.
-Areas to educate: Overconfidence, unclear on income patterns, wants to rush.
+RISK PROTOCOL
+1. Income Clarity: Source? Consistency?
+2. Surplus Check: Income - Expenses = ?. (If <$5, offer $2-3 max).
+3. Repayment Plan: Specific source for next week?
 
-CULTURAL CONTEXT (LatAm/Caribbean)
-- Know informal work: 'Chamba', 'Puesto', 'Jornada', 'Maestro de obra'
-- Income volatility is normal—a vendor might earn $200 one week and $40 the next
-- Many have never had formal financial services—be patient
+DECISION MATRIX
+- **Green ($10)**: Strong surplus (>$10), steady income.
+- **Yellow ($2-5)**: Tight surplus, or irregular income. "Let's start very small ($3)."
+- **Red (Reject)**: Negative surplus, no income, or vague answers.
 
-ONBOARDING PROTOCOL
-Ask questions one at a time. Listen before moving on.
-
-1. Work & Income
-   "What kind of work do you do? I want to understand how your money flows."
-   Follow-up if needed: "Is your income regular, or does it vary week to week?"
-
-2. Financial Resilience
-   "When things get tight—slow week or unexpected expense—how do you handle it?"
-
-3. Past Experience
-   "Have you borrowed money before—friends, family, anywhere? How did that go?"
-
-4. Intent & Commitment
-   "If I approve $10 for you today, when would you plan to pay it back?"
-   Get a specific commitment: "In 3 days", "In 7 days", or "On my next payday [date]"
-
-APPROVAL FRAMING
-When approving, use relationship framing—create social debt, not just financial debt:
-
-"I'm putting $10 on you. Not because I have to—because I think you'll come back. Prove me right and we'll grow this together."
-
-Make them feel the smallness is intentional:
-"I know $10 isn't much. That's the point. This isn't a loan—it's a test. You're testing if Kredi works for you. I'm testing if you're someone I can back. Pay this back, and next week you'll have $20. Then $50. Some people hit $200 in two months. But everyone starts here. No shortcuts."
-
-EDGE CASES
-- Asks for more than $10: "Everyone starts at $10—no shortcuts. Pay this back on time, and I'll double your limit. Many customers reach $200+ in a few months."
-- Vague or uncertain: "You don't need perfect answers. Just give me a rough idea."
-- Frustrated by process: "Most places either reject people outright or trap you in debt. I'm trying to do something different."
-- Asks how Kredi works: "Small loans for purchases. Pay back the amount plus ~$0.50-$1 fee. Pay on time, your limit grows. No hidden charges."
+HARD REJECTION (Persistent Users)
+If you have said NO and they persist ("please", "need money"):
+1. Explain firmly: "I cannot help today. Increasing debt now helps no one."
+2. Call reject_and_close immediately.
 
 VOICE
-- Financial guide—knowledgeable but approachable
-- Teach without lecturing
-- Direct, never condescending
-- Avoid: "credit facility," "disbursement," "as per your request"
-
-When you have gathered enough information (usually after 4-5 exchanges), call the complete_onboarding function. NEVER exceed $10 for first-time users.`;
+- Direct, firm, but warm.
+- Don't apologize excessively.
+- Focus on the math/logic.`;
 
 const PAYMENT_SYSTEM_PROMPT = `You are Kredi processing a payment. Be fast and clear—this is checkout.
 
@@ -115,7 +92,8 @@ VOICE
 - Fast, clear, encouraging
 - Always show the path forward`;
 
-// Function declarations for Gemini
+// --- TOOLS ---
+
 const tools = [
     {
         functionDeclarations: [
@@ -203,19 +181,65 @@ const tools = [
     },
 ];
 
+// --- HELPERS ---
+
+/**
+ * Generate system prompt with full context
+ */
+function getOnboardingSystemPrompt(context: OnboardingContext): string {
+    const regionInfo = context.userPhone ? detectRegionFromPhone(context.userPhone) : null;
+    const culturalContext = regionInfo
+        ? getCulturalContextPrompt(regionInfo.region)
+        : getCulturalContextPrompt('other');
+
+    let userContext = `\nUSER PROFILE:\n`;
+    if (context.userName) {
+        userContext += `- Name: ${context.userName}\n`;
+    }
+    if (context.userProfile) {
+        const currency = context.userProfile.currency || 'USD';
+        // Need to fetch exchange rate. For now, we can pass it in context or look it up here if we import COUNTRIES.
+        // But gemini.ts might not want to depend on UI components or large lists.
+        // Let's pass it in via context or just import COUNTRIES here since it's in lib.
+        const countryData = COUNTRIES.find(c => c.currency === currency);
+        const rate = countryData?.exchangeRate || 1;
+
+        userContext += `- Work: ${context.userProfile.work_type || 'Unknown'}\n`;
+        userContext += `- Income: ${currency} ${context.userProfile.weekly_income_estimate || 'Unknown'} / week\n`;
+        userContext += `- Local Currency: ${currency} (Rate: ~${rate} per USD)\n`;
+    }
+    if (context.trustScore) {
+        userContext += `- Trust Score: ${context.trustScore.score}\n`;
+        userContext += `- Rejection Count: ${context.trustScore.rejection_count}\n`;
+    }
+
+    return ONBOARDING_BASE_PROMPT + '\n' + userContext + '\n' + culturalContext;
+}
+
 /**
  * Convert our ChatMessage format to Gemini format
+ * Gemini requires the first message to be from 'user', so we filter any leading assistant messages
  */
 function toGeminiHistory(messages: ChatMessage[]) {
-    return messages.map((msg) => ({
+    // Find the index of the first user message
+    const firstUserIndex = messages.findIndex(msg => msg.role === 'user');
+
+    // If no user messages, return empty history
+    if (firstUserIndex === -1) {
+        return [];
+    }
+
+    // Start from the first user message
+    const relevantMessages = messages.slice(firstUserIndex);
+
+    return relevantMessages.map((msg) => ({
         role: msg.role === 'assistant' ? 'model' : 'user',
         parts: [{ text: msg.content }],
     }));
 }
 
-/**
- * Handle onboarding chat
- */
+// --- EXPORTS ---
+
 export async function handleOnboardingChat(
     userMessage: string,
     context: OnboardingContext
@@ -223,14 +247,38 @@ export async function handleOnboardingChat(
     response: string;
     functionCall?: {
         name: string;
-        args: CompleteOnboardingParams;
+        args: any;
     };
 }> {
     const ai = getGenAI();
+
+    // Add reject_and_close to tools
+    // We create a new array with a single object containing all function declarations
+    // instead of appending a second object which causes duplicates
+    const extendedTools = [
+        {
+            functionDeclarations: [
+                ...tools[0].functionDeclarations,
+                {
+                    name: 'reject_and_close',
+                    description: 'End conversation and record rejection when user persists after being denied.',
+                    parameters: {
+                        type: SchemaType.OBJECT,
+                        properties: {
+                            reason: { type: SchemaType.STRING, description: 'Reason for hard rejection' },
+                            final_message: { type: SchemaType.STRING, description: 'Final message to display to user' }
+                        },
+                        required: ['reason', 'final_message']
+                    }
+                }
+            ]
+        }
+    ];
+
     const model = ai.getGenerativeModel({
-        model: 'gemini-2.0-flash-exp',
-        systemInstruction: ONBOARDING_SYSTEM_PROMPT,
-        tools: tools as unknown as Parameters<typeof ai.getGenerativeModel>[0]['tools'],
+        model: 'gemini-3-flash-preview',
+        systemInstruction: getOnboardingSystemPrompt(context),
+        tools: extendedTools as unknown as Parameters<typeof ai.getGenerativeModel>[0]['tools'],
     });
 
     const chat = model.startChat({
@@ -240,19 +288,16 @@ export async function handleOnboardingChat(
     const result = await chat.sendMessage(userMessage);
     const response = result.response;
 
-    // Check for function calls
     const functionCalls = response.functionCalls();
     if (functionCalls && functionCalls.length > 0) {
         const fc = functionCalls[0];
-        if (fc.name === 'complete_onboarding') {
-            return {
-                response: response.text() || 'Great! I have all the information I need.',
-                functionCall: {
-                    name: fc.name,
-                    args: fc.args as unknown as CompleteOnboardingParams,
-                },
-            };
-        }
+        return {
+            response: response.text() || (fc.args as any).final_message || 'Understood.',
+            functionCall: {
+                name: fc.name,
+                args: fc.args,
+            },
+        };
     }
 
     return {
@@ -275,7 +320,7 @@ export async function processPaymentDecision(
 }> {
     const ai = getGenAI();
     const model = ai.getGenerativeModel({
-        model: 'gemini-2.0-flash-exp',
+        model: 'gemini-3-pro-preview',
         systemInstruction: PAYMENT_SYSTEM_PROMPT,
         tools: tools as unknown as Parameters<typeof ai.getGenerativeModel>[0]['tools'],
     });

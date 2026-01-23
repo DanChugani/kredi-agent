@@ -4,6 +4,7 @@ import { use, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import Link from 'next/link';
+import Image from 'next/image';
 import { useAuth } from '@/hooks/useAuth';
 import { Invoice } from '@/lib/types';
 import { calculateLoanFee } from '@/lib/trust';
@@ -93,9 +94,13 @@ export default function PaymentPage({ params }: { params: Promise<{ invoiceId: s
             {/* Header */}
             <div className="p-4 border-b border-gray-800">
                 <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600 flex items-center justify-center">
-                        <span className="text-lg font-bold text-white">K</span>
-                    </div>
+                    <Image
+                        src="/icon.png"
+                        alt="Kredi"
+                        width={40}
+                        height={40}
+                        className="rounded-lg"
+                    />
                     <span className="font-semibold">Kredi Pay</span>
                 </div>
             </div>

@@ -3,13 +3,15 @@
 import { useState, useRef, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
+import Image from 'next/image';
 import { PhoneInput } from '@/components/user/PhoneInput';
 import { OTPInput } from '@/components/user/OTPInput';
 import { ChatBubble, TypingIndicator } from '@/components/user/ChatBubble';
 import { useAuth } from '@/hooks/useAuth';
 import { useChat, sendOnboardingMessage } from '@/hooks/useChat';
+import { COUNTRIES, Country } from '@/lib/countries';
 
-type Step = 'welcome' | 'phone' | 'otp' | 'chat' | 'complete';
+type Step = 'welcome' | 'phone' | 'otp' | 'profile' | 'chat' | 'complete';
 
 function OnboardingContent() {
     const router = useRouter();
@@ -18,13 +20,36 @@ function OnboardingContent() {
 
     const [step, setStep] = useState<Step>('welcome');
     const [phone, setPhone] = useState('');
+    const [name, setName] = useState('');
+    const [workType, setWorkType] = useState('');
+    const [income, setIncome] = useState('');
+    const [countryCode, setCountryCode] = useState('');
     const [error, setError] = useState<string | null>(null);
+
+    // Initial country detection for default selection
+    useEffect(() => {
+        fetch('https://ipapi.co/json/')
+            .then(res => res.json())
+            .then(data => {
+                const detected = COUNTRIES.find(c => c.code === data.country_calling_code);
+                if (detected) setCountryCode(detected.code); // Store call prefix to match phone
+            })
+            .catch(() => { }); // Silent fail
+    }, []);
     const [isLoading, setIsLoading] = useState(false);
     const [inputValue, setInputValue] = useState('');
 
-    const { setUser, setTrustScore, setToken } = useAuth();
-    const { messages, isLoading: chatLoading, addMessage, setLoading, setComplete, creditLimit, isComplete } = useChat();
+    const { user, setUser, setTrustScore, setToken } = useAuth();
+    const { messages, isLoading: chatLoading, addMessage, setLoading, setComplete, creditLimit, isComplete, reset: resetChat } = useChat();
     const chatEndRef = useRef<HTMLDivElement>(null);
+
+    // If user is already logged in, skip to chat for credit application
+    useEffect(() => {
+        if (user && step === 'welcome') {
+            resetChat(); // Reset chat for fresh application
+            setStep('chat');
+        }
+    }, [user, step, resetChat]);
 
     // Auto-scroll chat
     useEffect(() => {
@@ -90,7 +115,13 @@ function OnboardingContent() {
             setToken(data.token);
 
             if (data.isNewUser) {
-                setStep('chat');
+                // Determine where to send them based on what info we have
+                // If they have a name/profile but incomplete onboarding, go to chat
+                if (data.user?.name && data.user?.onboarding_completed === false) {
+                    setStep('chat');
+                } else {
+                    setStep('profile');
+                }
             } else {
                 router.push('/dashboard');
             }
@@ -100,6 +131,58 @@ function OnboardingContent() {
             setIsLoading(false);
         }
     };
+
+    const handleSaveProfile = async () => {
+        if (!name.trim()) {
+            setError('Please enter your name');
+            return;
+        }
+        if (!workType) {
+            setError('Please select your work type');
+            return;
+        }
+        if (!income || isNaN(Number(income))) {
+            setError('Please enter a valid weekly income');
+            return;
+        }
+        if (!countryCode) {
+            setError('Please select your country');
+            return;
+        }
+
+        setIsLoading(true);
+        // Don't clear error here if it's the country mismatch warning
+        if (!error?.includes('Note:')) setError(null);
+
+        const selectedCountry = COUNTRIES.find(c => c.code === countryCode);
+
+        try {
+            const res = await fetch('/api/auth/update-profile', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    userId: user?.id,
+                    name,
+                    workType,
+                    income,
+                    country: selectedCountry?.country,
+                    currency: selectedCountry?.currency
+                }),
+            });
+
+            if (!res.ok) throw new Error('Failed to update profile');
+
+            const data = await res.json();
+            setUser(data.user);
+            setStep('chat');
+        } catch (err) {
+            setError('An error occurred. Please try again.');
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+
 
     const handleSendMessage = async () => {
         if (!inputValue.trim() || chatLoading) return;
@@ -124,10 +207,21 @@ function OnboardingContent() {
 
             if (result.isComplete && result.creditLimit) {
                 setComplete(true, result.creditLimit);
+
+                // Update global trust score with new limit
+                const { trustScore } = useAuth.getState();
+                if (trustScore) {
+                    setTrustScore({
+                        ...trustScore,
+                        credit_limit: result.creditLimit
+                    });
+                }
+
                 setStep('complete');
             }
         } catch (err) {
-            addMessage('assistant', "I'm having trouble right now. Please try again.");
+            const errorMessage = err instanceof Error ? err.message : 'Unknown error';
+            addMessage('assistant', `I'm having trouble right now. Please try again. (${errorMessage})`);
             console.error('Chat error:', err);
         } finally {
             setLoading(false);
@@ -150,9 +244,15 @@ function OnboardingContent() {
                             initial={{ scale: 0.8 }}
                             animate={{ scale: 1 }}
                             transition={{ delay: 0.2 }}
-                            className="w-24 h-24 rounded-3xl bg-gradient-to-br from-emerald-400 to-emerald-600 flex items-center justify-center mb-8 shadow-lg shadow-emerald-500/20"
+                            className="mb-8"
                         >
-                            <span className="text-5xl font-bold text-white">K</span>
+                            <Image
+                                src="/icon.png"
+                                alt="Kredi"
+                                width={96}
+                                height={96}
+                                className="rounded-3xl shadow-lg"
+                            />
                         </motion.div>
 
                         <motion.h1
@@ -246,6 +346,108 @@ function OnboardingContent() {
                     </motion.div>
                 )}
 
+                {/* Profile Step */}
+                {step === 'profile' && (
+                    <motion.div
+                        key="profile"
+                        initial={{ opacity: 0, x: 50 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        exit={{ opacity: 0, x: -50 }}
+                        className="flex-1 flex flex-col items-center justify-center p-6 w-full max-w-md mx-auto"
+                    >
+                        <h2 className="text-2xl font-bold mb-2">Tell us about yourself</h2>
+                        <p className="text-gray-400 text-center mb-8">
+                            Help us build your trust score
+                        </p>
+
+                        <div className="w-full space-y-4">
+                            <div>
+                                <label className="block text-sm text-gray-400 mb-1 ml-1">Full Name</label>
+                                <input
+                                    type="text"
+                                    value={name}
+                                    onChange={(e) => setName(e.target.value)}
+                                    placeholder="Enter your name"
+                                    className="w-full px-4 py-3 bg-gray-800 border border-gray-700 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block text-sm text-gray-400 mb-1 ml-1">Work Type</label>
+                                <select
+                                    value={workType}
+                                    onChange={(e) => setWorkType(e.target.value)}
+                                    className="w-full px-4 py-3 bg-gray-800 border border-gray-700 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 appearance-none"
+                                >
+                                    <option value="" disabled>Select work type</option>
+                                    <option value="salaried">Salaried Employee</option>
+                                    <option value="self_employed">Self-Employed / Business</option>
+                                    <option value="gig_worker">Gig Worker (Uber, Rappi, etc)</option>
+                                    <option value="student">Student</option>
+                                    <option value="unemployed">Looking for work</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label className="block text-sm text-gray-400 mb-1 ml-1">Country</label>
+                                <select
+                                    value={countryCode}
+                                    onChange={(e) => {
+                                        setCountryCode(e.target.value);
+                                        // Phone validation warning
+                                        const selectedCountry = COUNTRIES.find(c => c.code === e.target.value);
+                                        if (selectedCountry && !phone.startsWith(selectedCountry.code)) {
+                                            setError(`Note: Your phone (${phone}) doesn't match ${selectedCountry.name}. We may not be able to approve you.`);
+                                        } else {
+                                            setError(null);
+                                        }
+                                    }}
+                                    className="w-full px-4 py-3 bg-gray-800 border border-gray-700 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 appearance-none"
+                                >
+                                    <option value="" disabled>Select country</option>
+                                    {COUNTRIES.map(c => (
+                                        <option key={c.country} value={c.code}>
+                                            {c.flag} {c.name}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            <div>
+                                <label className="block text-sm text-gray-400 mb-1 ml-1">Avg. Weekly Income</label>
+                                <div className="relative">
+                                    <span className="absolute left-4 top-3 text-gray-500">
+                                        {COUNTRIES.find(c => c.code === countryCode)?.currency || '$'}
+                                    </span>
+                                    <input
+                                        type="number"
+                                        value={income}
+                                        onChange={(e) => setIncome(e.target.value)}
+                                        placeholder="e.g. 50"
+                                        className="w-full pl-12 pr-4 py-3 bg-gray-800 border border-gray-700 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                    />
+                                </div>
+                            </div>
+                        </div>
+
+                        {error && (
+                            <p className="text-red-400 text-sm mt-4 text-center">{error}</p>
+                        )}
+
+                        <button
+                            onClick={handleSaveProfile}
+                            disabled={isLoading}
+                            className="w-full mt-8 py-4 bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-white font-semibold rounded-xl transition-colors flex items-center justify-center gap-2"
+                        >
+                            {isLoading ? (
+                                <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                            ) : (
+                                'Continue'
+                            )}
+                        </button>
+                    </motion.div>
+                )}
+
                 {/* Chat Step */}
                 {step === 'chat' && (
                     <motion.div
@@ -257,12 +459,16 @@ function OnboardingContent() {
                     >
                         {/* Header */}
                         <div className="p-4 border-b border-gray-800 flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600 flex items-center justify-center">
-                                <span className="text-lg font-bold text-white">K</span>
-                            </div>
+                            <Image
+                                src="/icon.png"
+                                alt="Kredi"
+                                width={40}
+                                height={40}
+                                className="rounded-lg"
+                            />
                             <div>
                                 <h3 className="font-semibold">Kredi</h3>
-                                <p className="text-xs text-emerald-400">Online</p>
+                                <p className="text-xs text-[#f5c211]">Online</p>
                             </div>
                         </div>
 

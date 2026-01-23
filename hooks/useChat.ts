@@ -58,7 +58,8 @@ export async function sendOnboardingMessage(
     });
 
     if (!res.ok) {
-        throw new Error('Failed to send message');
+        const errorData = await res.json().catch(() => ({}));
+        throw new Error(errorData.error || `Failed to send message (${res.status})`);
     }
 
     return res.json();

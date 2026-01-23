@@ -3,6 +3,7 @@
 export interface User {
   id: string;
   phone: string;
+  name?: string;
   phone_verified: boolean;
   created_at: string;
   updated_at: string;
@@ -16,6 +17,8 @@ export interface UserProfile {
   income_variability: 'stable' | 'variable' | 'seasonal' | null;
   past_repayment_issues: boolean;
   repayment_method: 'bank' | 'wallet' | 'cash' | null;
+  country: string | null;
+  currency: string | null;
   onboarding_responses: Record<string, unknown> | null;
   created_at: string;
 }
@@ -29,6 +32,7 @@ export interface TrustScore {
   successful_repayments: number;
   late_repayments: number;
   defaults: number;
+  rejection_count: number;
   last_updated: string;
 }
 
@@ -100,6 +104,10 @@ export interface ChatMessage {
 
 export interface OnboardingContext {
   userId: string;
+  userName?: string;
+  userPhone?: string;
+  userProfile?: UserProfile;
+  trustScore?: TrustScore;
   merchantId?: string;
   conversationHistory: ChatMessage[];
 }

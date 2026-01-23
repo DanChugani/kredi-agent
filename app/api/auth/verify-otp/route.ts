@@ -75,7 +75,8 @@ export async function POST(request: Request) {
                 .insert({
                     user_id: user.id,
                     score: 100,
-                    credit_limit: 10.00,
+                    credit_limit: 0,
+                    rejection_count: 0,
                 });
         } else {
             // Update phone_verified if needed

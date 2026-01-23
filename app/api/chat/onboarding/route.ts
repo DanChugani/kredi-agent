@@ -14,14 +14,52 @@ export async function POST(request: Request) {
             );
         }
 
-        // Call Gemini for response
+        // Fetch user's phone, profile, and trust score
+        const { data: user } = await supabaseAdmin
+            .from('users')
+            .select(`
+                phone,
+                name,
+                user_profiles (*),
+                trust_scores (*)
+            `)
+            .eq('id', userId)
+            .single();
+
+        // Call Gemini for response with rich context
         const result = await handleOnboardingChat(message, {
             userId,
+            userName: user?.name,
+            userPhone: user?.phone,
+            userProfile: user?.user_profiles?.[0], // Supabase returns array for joined relations
+            trustScore: user?.trust_scores?.[0],
             merchantId,
             conversationHistory: conversationHistory || [],
         });
 
-        // Check if onboarding is complete
+        // Handle Hard Rejection
+        if (result.functionCall?.name === 'reject_and_close') {
+            const args = result.functionCall.args as any;
+
+            // Increment rejection count
+            if (user?.trust_scores?.[0]) {
+                await supabaseAdmin.rpc('increment_rejection_count', {
+                    user_id_param: userId
+                });
+            }
+
+            return NextResponse.json({
+                response: args.final_message,
+                isComplete: true, // End chat
+                isRejection: true,
+                functionResult: {
+                    name: 'reject_and_close',
+                    result: { success: true }
+                }
+            });
+        }
+
+        // Check if onboarding is complete (Approval)
         if (result.functionCall?.name === 'complete_onboarding') {
             const args = result.functionCall.args;
 
@@ -67,8 +105,9 @@ export async function POST(request: Request) {
         });
     } catch (error) {
         console.error('Onboarding chat error:', error);
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
         return NextResponse.json(
-            { error: 'Failed to process message' },
+            { error: `Failed to process message: ${errorMessage}` },
             { status: 500 }
         );
     }

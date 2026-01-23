@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 
 interface PhoneInputProps {
     value: string;
@@ -10,27 +10,14 @@ interface PhoneInputProps {
     error?: string | null;
 }
 
-// Common country codes for emerging markets
-const countryCodes = [
-    { code: '+1', country: 'US/CA', flag: '🇺🇸' },
-    { code: '+52', country: 'MX', flag: '🇲🇽' },
-    { code: '+55', country: 'BR', flag: '🇧🇷' },
-    { code: '+57', country: 'CO', flag: '🇨🇴' },
-    { code: '+58', country: 'VE', flag: '🇻🇪' },
-    { code: '+56', country: 'CL', flag: '🇨🇱' },
-    { code: '+54', country: 'AR', flag: '🇦🇷' },
-    { code: '+51', country: 'PE', flag: '🇵🇪' },
-    { code: '+506', country: 'CR', flag: '🇨🇷' },
-    { code: '+507', country: 'PA', flag: '🇵🇦' },
-    { code: '+1876', country: 'JM', flag: '🇯🇲' },
-    { code: '+1868', country: 'TT', flag: '🇹🇹' },
-    { code: '+1246', country: 'BB', flag: '🇧🇧' },
-    { code: '+91', country: 'IN', flag: '🇮🇳' },
-    { code: '+234', country: 'NG', flag: '🇳🇬' },
-    { code: '+254', country: 'KE', flag: '🇰🇪' },
-    { code: '+63', country: 'PH', flag: '🇵🇭' },
-    { code: '+62', country: 'ID', flag: '🇮🇩' },
-];
+// Comprehensive LatAm & Caribbean country codes
+import { COUNTRIES } from '@/lib/countries';
+
+const countryCodes = COUNTRIES.map(c => ({
+    code: c.code,
+    country: c.country,
+    flag: c.flag
+}));
 
 export function PhoneInput({
     value,
@@ -41,6 +28,21 @@ export function PhoneInput({
 }: PhoneInputProps) {
     const [countryCode, setCountryCode] = useState('+1');
     const [showCodes, setShowCodes] = useState(false);
+
+    // Auto-detect country code
+    useEffect(() => {
+        fetch('https://ipapi.co/json/')
+            .then(res => res.json())
+            .then(data => {
+                const code = data.country_calling_code;
+                // Check if we support this code
+                const supported = countryCodes.find(c => c.code === code);
+                if (supported) {
+                    setCountryCode(code);
+                }
+            })
+            .catch(err => console.debug('Country detection failed', err));
+    });
 
     const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const phone = e.target.value.replace(/\D/g, '');
