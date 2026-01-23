@@ -14,17 +14,29 @@ interface AuthState {
     logout: () => void;
 }
 
-export const useAuth = create<AuthState>((set) => ({
-    user: null,
-    trustScore: null,
-    token: null,
-    isLoading: true, // Default to true until AuthProvider resolves
-    setUser: (user) => set({ user }),
-    setTrustScore: (trustScore) => set({ trustScore }),
-    setToken: (token) => set({ token }),
-    setLoading: (isLoading) => set({ isLoading }),
-    logout: () => set({ user: null, trustScore: null, token: null }),
-}));
+export const useAuth = create<AuthState>()(
+    persist(
+        (set) => ({
+            user: null,
+            trustScore: null,
+            token: null,
+            isLoading: false,
+            setUser: (user) => set({ user }),
+            setTrustScore: (trustScore) => set({ trustScore }),
+            setToken: (token) => set({ token }),
+            setLoading: (isLoading) => set({ isLoading }),
+            logout: () => set({ user: null, trustScore: null, token: null }),
+        }),
+        {
+            name: 'kredi-auth',
+            partialize: (state) => ({
+                user: state.user,
+                trustScore: state.trustScore,
+                token: state.token,
+            }),
+        }
+    )
+);
 
 // Merchant auth store
 interface MerchantAuthState {

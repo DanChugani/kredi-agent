@@ -10,7 +10,6 @@ import { ChatBubble, TypingIndicator } from '@/components/user/ChatBubble';
 import { useAuth } from '@/hooks/useAuth';
 import { useChat, sendOnboardingMessage } from '@/hooks/useChat';
 import { COUNTRIES, Country } from '@/lib/countries';
-import { supabase } from '@/lib/supabase';
 
 type Step = 'welcome' | 'phone' | 'otp' | 'profile' | 'chat' | 'complete';
 
@@ -40,17 +39,24 @@ function OnboardingContent() {
     const [isLoading, setIsLoading] = useState(false);
     const [inputValue, setInputValue] = useState('');
 
-    const { user, setUser, setTrustScore, setToken } = useAuth();
+    const { user, trustScore, setUser, setTrustScore, setToken } = useAuth();
     const { messages, isLoading: chatLoading, addMessage, setLoading, setComplete, creditLimit, isComplete, reset: resetChat } = useChat();
     const chatEndRef = useRef<HTMLDivElement>(null);
 
-    // If user is already logged in, skip to chat for credit application
+    // If user is already logged in with credit, redirect to dashboard
+    // If logged in but no credit, go to chat for credit application
     useEffect(() => {
         if (user && step === 'welcome') {
-            resetChat(); // Reset chat for fresh application
-            setStep('chat');
+            if (trustScore && trustScore.credit_limit > 0) {
+                // User has credit, send to dashboard
+                router.push('/dashboard');
+            } else {
+                // User needs to complete onboarding
+                resetChat();
+                setStep('chat');
+            }
         }
-    }, [user, step, resetChat]);
+    }, [user, trustScore, step, resetChat, router]);
 
     // Auto-scroll chat
     useEffect(() => {
@@ -113,19 +119,11 @@ function OnboardingContent() {
                 throw new Error(data.error || 'Invalid code');
             }
 
-            if (data.session) {
-                const { error: sessionError } = await supabase.auth.setSession(data.session);
-                if (sessionError) console.error('Failed to set session:', sessionError);
-            }
-
-            // optimistic update (AuthProvider will also fetch this)
             setUser(data.user);
             setTrustScore(data.trustScore);
-            // setToken(data.token); // relying on session now
+            setToken(data.token);
 
             if (data.isNewUser) {
-                // Determine where to send them based on what info we have
-                // If they have a name/profile but incomplete onboarding, go to chat
                 if (data.user?.name && data.user?.onboarding_completed === false) {
                     setStep('chat');
                 } else {

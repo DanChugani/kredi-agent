@@ -6,7 +6,6 @@ import { motion } from 'framer-motion';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useAuth } from '@/hooks/useAuth';
-import { supabase } from '@/lib/supabase';
 import { Loan } from '@/lib/types';
 import { getTrustLevelLabel, getTrustLevelColor, isLoanOverdue } from '@/lib/trust';
 
@@ -26,14 +25,17 @@ export default function DashboardPage() {
 
         async function fetchLoans() {
             try {
-                const { data, error } = await supabase
-                    .from('loans')
-                    .select('*, merchant:merchants(*)')
-                    .eq('user_id', user!.id)
-                    .order('created_at', { ascending: false });
+                console.log('Fetching loans for user:', user!.id);
+                const res = await fetch(`/api/user/loans?userId=${user!.id}`);
+                const data = await res.json();
 
-                if (error) throw error;
-                if (data) setLoans(data);
+                console.log('Loans fetched:', data);
+                if (!res.ok) throw new Error(data.error || 'Failed to fetch loans');
+
+                if (data.loans) {
+                    setLoans(data.loans);
+                    console.log('All loans:', data.loans.map((l: Loan) => ({ id: l.id, status: l.status, amount: l.principal })));
+                }
             } catch (err) {
                 console.error('Error fetching loans:', err);
             } finally {
@@ -45,6 +47,11 @@ export default function DashboardPage() {
     }, [user, router, authLoading]);
 
     const activeLoans = loans.filter((l) => l.status === 'active' || l.status === 'overdue');
+    console.log('Active loans after filter:', activeLoans);
+
+    // Calculate available credit (credit limit - outstanding total due)
+    const outstandingBalance = activeLoans.reduce((sum, loan) => sum + Number(loan.total_due), 0);
+    const availableCredit = Math.max(0, (trustScore?.credit_limit || 0) - outstandingBalance);
     const paidLoans = loans.filter((l) => l.status === 'repaid');
 
     const handleLogout = () => {
@@ -99,7 +106,7 @@ export default function DashboardPage() {
 
                     <div className="relative z-10">
                         <p className="text-emerald-100 text-sm mb-1">Available Credit</p>
-                        <p className="text-4xl font-bold text-white mb-6">${trustScore.credit_limit}</p>
+                        <p className="text-4xl font-bold text-white mb-6">${availableCredit.toFixed(2)}</p>
 
                         <div className="flex items-center justify-between">
                             <div>
@@ -135,14 +142,14 @@ export default function DashboardPage() {
                         <span className="text-sm font-medium">Scan QR</span>
                     </Link>
 
-                    {trustScore.credit_limit > 0 ? (
-                        <div className="flex flex-col items-center justify-center gap-2 p-4 bg-gray-800 rounded-2xl">
-                            <div className="w-12 h-12 rounded-xl bg-gray-700/50 flex items-center justify-center text-gray-400">
+                    {activeLoans.length > 0 ? (
+                        <div className="flex flex-col items-center justify-center gap-2 p-4 bg-gray-800 rounded-2xl hover:bg-gray-700 transition-colors cursor-pointer" onClick={() => alert('Repay via mobile money or bank transfer. Contact merchant to confirm cash payments.')}>
+                            <div className="w-12 h-12 rounded-xl bg-amber-500/20 flex items-center justify-center text-amber-400">
                                 <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
                                 </svg>
                             </div>
-                            <span className="text-sm font-medium text-gray-400">How to Repay</span>
+                            <span className="text-sm font-medium">How to Repay</span>
                         </div>
                     ) : (
                         <Link
