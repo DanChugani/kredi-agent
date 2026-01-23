@@ -38,7 +38,7 @@ export async function POST(request: Request) {
             .update({ used: true })
             .eq('id', otpRecord.id);
 
-        // Find or create user
+        // Find or create public user
         let { data: user, error: userError } = await supabaseAdmin
             .from('users')
             .select('*')
@@ -48,7 +48,7 @@ export async function POST(request: Request) {
         let isNewUser = false;
 
         if (!user) {
-            // Create new user
+            // Create new public user
             const { data: newUser, error: createError } = await supabaseAdmin
                 .from('users')
                 .insert({
@@ -88,6 +88,39 @@ export async function POST(request: Request) {
             }
         }
 
+        // --- AUTH BRIDGE START ---
+        // Create/Update Supabase Auth User to get a session
+        // We use a dummy email based on the phone number
+        const email = `${phone.replace(/\D/g, '')}@kredi.app`;
+        const tempPassword = `Kredi-${phone}-${process.env.SUPABASE_SERVICE_ROLE_KEY?.substring(0, 8)}`;
+
+        // Check if auth user exists
+        const { data: { users: authUsers }, error: authUserError } = await supabaseAdmin.auth.admin.listUsers();
+        let authUser = authUsers?.find(u => u.email === email);
+
+        if (!authUser) {
+            const { data: newAuthUser, error: createAuthError } = await supabaseAdmin.auth.admin.createUser({
+                email,
+                password: tempPassword,
+                email_confirm: true,
+                user_metadata: { phone }
+            });
+            if (createAuthError) throw createAuthError;
+            authUser = newAuthUser.user;
+        }
+
+        // Sign in to get session
+        const { data: sessionData, error: signInError } = await supabaseAdmin.auth.signInWithPassword({
+            email,
+            password: tempPassword,
+        });
+
+        if (signInError) {
+            console.error('Bridge signin error:', signInError);
+            throw new Error('Failed to generate session');
+        }
+        // --- AUTH BRIDGE END ---
+
         // Get trust score
         const { data: trustScore } = await supabaseAdmin
             .from('trust_scores')
@@ -95,14 +128,12 @@ export async function POST(request: Request) {
             .eq('user_id', user.id)
             .single();
 
-        // Generate simple token (in production, use JWT)
-        const token = uuidv4();
-
         return NextResponse.json({
             user,
             trustScore,
             isNewUser,
-            token,
+            token: sessionData.session?.access_token, // Legacy field
+            session: sessionData.session, // New field
         });
     } catch (error) {
         console.error('Verify OTP error:', error);

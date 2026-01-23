@@ -6,25 +6,43 @@ import { motion } from 'framer-motion';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useAuth } from '@/hooks/useAuth';
+import { supabase } from '@/lib/supabase';
 import { Loan } from '@/lib/types';
 import { getTrustLevelLabel, getTrustLevelColor, isLoanOverdue } from '@/lib/trust';
 
 export default function DashboardPage() {
     const router = useRouter();
-    const { user, trustScore, logout } = useAuth();
+    const { user, trustScore, logout, isLoading: authLoading } = useAuth();
     const [loans, setLoans] = useState<Loan[]>([]);
     const [isLoading, setIsLoading] = useState(true);
 
     useEffect(() => {
+        if (authLoading) return;
+
         if (!user) {
             router.push('/');
             return;
         }
 
-        // In a real app, fetch loans from API
-        // For now, we'll show empty state
-        setIsLoading(false);
-    }, [user, router]);
+        async function fetchLoans() {
+            try {
+                const { data, error } = await supabase
+                    .from('loans')
+                    .select('*, merchant:merchants(*)')
+                    .eq('user_id', user!.id)
+                    .order('created_at', { ascending: false });
+
+                if (error) throw error;
+                if (data) setLoans(data);
+            } catch (err) {
+                console.error('Error fetching loans:', err);
+            } finally {
+                setIsLoading(false);
+            }
+        }
+
+        fetchLoans();
+    }, [user, router, authLoading]);
 
     const activeLoans = loans.filter((l) => l.status === 'active' || l.status === 'overdue');
     const paidLoans = loans.filter((l) => l.status === 'repaid');
@@ -34,7 +52,8 @@ export default function DashboardPage() {
         router.push('/');
     };
 
-    if (!user || !trustScore) {
+    // Check auth loading first, then check for data
+    if (authLoading || !user || !trustScore) {
         return (
             <div className="min-h-screen bg-gray-950 flex items-center justify-center">
                 <div className="w-12 h-12 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin" />

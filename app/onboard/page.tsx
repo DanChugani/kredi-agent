@@ -10,6 +10,7 @@ import { ChatBubble, TypingIndicator } from '@/components/user/ChatBubble';
 import { useAuth } from '@/hooks/useAuth';
 import { useChat, sendOnboardingMessage } from '@/hooks/useChat';
 import { COUNTRIES, Country } from '@/lib/countries';
+import { supabase } from '@/lib/supabase';
 
 type Step = 'welcome' | 'phone' | 'otp' | 'profile' | 'chat' | 'complete';
 
@@ -112,9 +113,15 @@ function OnboardingContent() {
                 throw new Error(data.error || 'Invalid code');
             }
 
+            if (data.session) {
+                const { error: sessionError } = await supabase.auth.setSession(data.session);
+                if (sessionError) console.error('Failed to set session:', sessionError);
+            }
+
+            // optimistic update (AuthProvider will also fetch this)
             setUser(data.user);
             setTrustScore(data.trustScore);
-            setToken(data.token);
+            // setToken(data.token); // relying on session now
 
             if (data.isNewUser) {
                 // Determine where to send them based on what info we have

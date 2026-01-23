@@ -14,7 +14,7 @@ type PaymentStatus = 'loading' | 'ready' | 'processing' | 'success' | 'error' | 
 export default function PaymentPage({ params }: { params: Promise<{ invoiceId: string }> }) {
     const { invoiceId } = use(params);
     const router = useRouter();
-    const { user, trustScore } = useAuth();
+    const { user, trustScore, isLoading: authLoading } = useAuth();
 
     const [status, setStatus] = useState<PaymentStatus>('loading');
     const [invoice, setInvoice] = useState<Invoice | null>(null);
@@ -25,6 +25,8 @@ export default function PaymentPage({ params }: { params: Promise<{ invoiceId: s
 
     // Fetch invoice
     useEffect(() => {
+        if (authLoading) return;
+
         async function fetchInvoice() {
             try {
                 const res = await fetch(`/api/invoice/${invoiceId}`);
@@ -39,10 +41,15 @@ export default function PaymentPage({ params }: { params: Promise<{ invoiceId: s
                 if (!user) {
                     setStatus('not-logged-in');
                 } else if (data.status !== 'pending') {
-                    setError(`This invoice is ${data.status}`);
-                    setStatus('error');
+                    // If we just paid successfully, don't show error
+                    if (status !== 'success') {
+                        setError(`This invoice is ${data.status}`);
+                        setStatus('error');
+                    }
                 } else {
-                    setStatus('ready');
+                    if (status !== 'success') {
+                        setStatus('ready');
+                    }
                 }
             } catch (err) {
                 setError(err instanceof Error ? err.message : 'Failed to load invoice');
@@ -51,7 +58,7 @@ export default function PaymentPage({ params }: { params: Promise<{ invoiceId: s
         }
 
         fetchInvoice();
-    }, [invoiceId, user]);
+    }, [invoiceId, user, authLoading]);
 
     const handleApprove = async () => {
         if (!user || !invoice) return;
