@@ -21,6 +21,7 @@ export default function PaymentPage({ params }: { params: Promise<{ invoiceId: s
     const [error, setError] = useState<string | null>(null);
     const [suggestion, setSuggestion] = useState<string | null>(null);
     const [txHash, setTxHash] = useState<string | null>(null);
+    const [transactionId, setTransactionId] = useState<string | null>(null);
     const [explorerUrl, setExplorerUrl] = useState<string | null>(null);
 
     // Fetch invoice
@@ -86,6 +87,7 @@ export default function PaymentPage({ params }: { params: Promise<{ invoiceId: s
             }
 
             setTxHash(data.txHash);
+            setTransactionId(data.transactionId);
             setExplorerUrl(data.explorerUrl);
             setStatus('success');
         } catch (err) {
@@ -275,7 +277,7 @@ export default function PaymentPage({ params }: { params: Promise<{ invoiceId: s
                             </div>
                         </div>
 
-                        {explorerUrl && (
+                        {explorerUrl ? (
                             <a
                                 href={explorerUrl}
                                 target="_blank"
@@ -284,7 +286,13 @@ export default function PaymentPage({ params }: { params: Promise<{ invoiceId: s
                             >
                                 View on Arc Explorer ↗
                             </a>
-                        )}
+                        ) : transactionId ? (
+                            <div className="bg-gray-800 rounded-xl p-4 mb-3 text-center">
+                                <p className="text-gray-400 text-sm mb-1">Transaction ID</p>
+                                <p className="text-white font-mono text-xs break-all">{transactionId}</p>
+                                <p className="text-emerald-400/60 text-xs mt-2">Processing on network</p>
+                            </div>
+                        ) : null}
 
                         <button
                             onClick={() => router.push('/dashboard')}

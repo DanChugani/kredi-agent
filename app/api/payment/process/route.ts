@@ -115,6 +115,7 @@ export async function POST(request: Request) {
 
         // Execute USDC transfer (if Circle is configured)
         let txHash: string | null = null;
+        let transactionId: string | null = null;
 
         if (isCircleConfigured() && invoice.merchant?.wallet_address) {
             try {
@@ -124,6 +125,7 @@ export async function POST(request: Request) {
                     invoice.amount.toString()
                 );
                 txHash = transfer.txHash || null;
+                transactionId = transfer.transactionId;
             } catch (transferError) {
                 console.error('Transfer failed:', transferError);
                 // For demo, continue without actual transfer
@@ -133,6 +135,7 @@ export async function POST(request: Request) {
             // Demo mode - generate fake tx hash
             txHash = `demo_tx_${Date.now()}`;
         }
+
 
         // Create loan record
         const { data: loan, error: loanError } = await supabaseAdmin
@@ -181,7 +184,8 @@ export async function POST(request: Request) {
                 merchant: invoice.merchant,
             },
             txHash,
-            explorerUrl: txHash ? getExplorerUrl(txHash) : null,
+            transactionId: transactionId || (txHash?.startsWith('demo') ? txHash : null),
+            explorerUrl: txHash && !txHash.startsWith('demo') ? getExplorerUrl(txHash) : null,
             aiResponse: decision.response,
         });
     } catch (error) {

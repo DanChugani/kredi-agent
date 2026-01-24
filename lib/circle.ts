@@ -37,7 +37,8 @@ export async function createMerchantWallet(merchantId: string): Promise<{
     const response = await client.createWallets({
         walletSetId,
         // Arc L1 - use 'ETH-SEPOLIA' for demo/testnet, replace with Arc chain when available
-        blockchains: ['ETH-SEPOLIA'] as unknown as Parameters<typeof client.createWallets>[0]['blockchains'],
+        // Arc L1 - use 'ARC-TESTNET'
+        blockchains: ['ARC-TESTNET'] as unknown as Parameters<typeof client.createWallets>[0]['blockchains'],
         count: 1,
         metadata: [{ name: 'merchantId', refId: merchantId }],
     });
@@ -65,7 +66,7 @@ export async function getWalletBalance(walletId: string): Promise<string> {
 
     // Find USDC balance
     const usdcBalance = response.data?.tokenBalances?.find(
-        (tb) => tb.token?.symbol === 'USDC'
+        (tb) => tb.token?.symbol?.includes('USDC')
     );
 
     return usdcBalance?.amount || '0';
@@ -89,10 +90,12 @@ export async function transferUSDC(
         throw new Error('KREDI_VAULT_WALLET_ID not configured');
     }
 
+    const tokenId = process.env.USDC_TOKEN_ID || '15dc2b5d-0994-58b0-bf8c-3a0501148ee8'; // Default to known Arc Testnet USDC ID
+
     // Create transfer from vault to merchant
     const response = await client.createTransaction({
         walletId: vaultWalletId,
-        tokenId: 'USDC', // USDC on Arc/testnet
+        tokenId: tokenId, // USDC on Arc/testnet
         destinationAddress: toAddress,
         amount: [amount],
         fee: {
