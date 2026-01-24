@@ -84,7 +84,7 @@ function OnboardingContent() {
     // Start chat with greeting
     useEffect(() => {
         if (step === 'chat' && messages.length === 0) {
-            addMessage('assistant', "Hi there! 👋 I'm Kredi, your micro-credit assistant.\n\nI help people like you get small loans instantly - no credit history needed. Let's get you set up!\n\nTo start, what kind of work do you do?");
+            addMessage('assistant', "Hey! 👋 I'm Kredi. I can help you get small loans—no credit history needed.\n\nWhat kind of work do you do?");
         }
     }, [step, messages.length, addMessage]);
 
