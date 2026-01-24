@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { updateTrustScoreOnRepayment, isLoanOverdue } from '@/lib/trust';
+import { evaluateCreditIncrease, CreditEvaluationContext, isGeminiConfigured } from '@/lib/gemini';
 
 export async function POST(request: Request) {
     try {
@@ -60,8 +61,8 @@ export async function POST(request: Request) {
             );
         }
 
-        // Calculate new trust score
-        const updates = updateTrustScoreOnRepayment(trustScore, isOnTime);
+        // Calculate new trust score (with repaid amount for credit bonus)
+        const updates = updateTrustScoreOnRepayment(trustScore, isOnTime, Number(loan.total_due));
 
         // Update trust score
         await supabaseAdmin
@@ -96,11 +97,84 @@ export async function POST(request: Request) {
             .eq('user_id', loan.user_id)
             .single();
 
+        // --- AI Credit Increase Evaluation ---
+        let creditIncreaseOffer = null;
+
+        // Only evaluate if on-time and Gemini is configured
+        if (isOnTime && isGeminiConfigured()) {
+            try {
+                // Get user info
+                const { data: user } = await supabaseAdmin
+                    .from('users')
+                    .select('*')
+                    .eq('id', loan.user_id)
+                    .single();
+
+                // Get user profile
+                const { data: profile } = await supabaseAdmin
+                    .from('user_profiles')
+                    .select('*')
+                    .eq('user_id', loan.user_id)
+                    .single();
+
+                // Get loan history for evaluation
+                const { data: loanHistory } = await supabaseAdmin
+                    .from('loans')
+                    .select('principal, total_due, status, due_date, repaid_at')
+                    .eq('user_id', loan.user_id)
+                    .eq('status', 'repaid')
+                    .order('repaid_at', { ascending: false })
+                    .limit(10);
+
+                // Build evaluation context
+                const evalContext: CreditEvaluationContext = {
+                    user: {
+                        name: user?.name,
+                        phone: user?.phone || '',
+                    },
+                    profile: profile ? {
+                        work_type: profile.work_type,
+                        weekly_income_estimate: profile.weekly_income_estimate,
+                        income_variability: profile.income_variability,
+                    } : undefined,
+                    trustScore: {
+                        score: newTrustScore?.score || 0,
+                        credit_limit: newTrustScore?.credit_limit || 0,
+                        total_loans: newTrustScore?.total_loans || 0,
+                        successful_repayments: newTrustScore?.successful_repayments || 0,
+                        late_repayments: newTrustScore?.late_repayments || 0,
+                        defaults: newTrustScore?.defaults || 0,
+                    },
+                    loanHistory: (loanHistory || []).map(l => ({
+                        amount: Number(l.total_due),
+                        repaid_on_time: new Date(l.repaid_at) <= new Date(l.due_date),
+                        repaid_at: l.repaid_at,
+                    })),
+                    currentLimit: newTrustScore?.credit_limit || 0,
+                };
+
+                // Call Gemini to evaluate credit increase
+                const evaluation = await evaluateCreditIncrease(evalContext);
+
+                if (evaluation.shouldOffer && evaluation.newLimit) {
+                    creditIncreaseOffer = {
+                        newLimit: evaluation.newLimit,
+                        currentLimit: newTrustScore?.credit_limit || 0,
+                        reason: evaluation.reason,
+                    };
+                }
+            } catch (evalError) {
+                console.error('Credit evaluation failed (non-blocking):', evalError);
+                // Don't fail the repayment if evaluation fails
+            }
+        }
+
         return NextResponse.json({
             success: true,
             isOnTime,
             newCreditLimit: newTrustScore?.credit_limit,
             newScore: newTrustScore?.score,
+            creditIncreaseOffer,
         });
     } catch (error) {
         console.error('Confirm repayment error:', error);

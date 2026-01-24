@@ -387,6 +387,178 @@ Decide whether to approve or reject this loan, and call the appropriate function
 }
 
 /**
+ * AI evaluation context for credit increase
+ */
+export interface CreditEvaluationContext {
+    user: {
+        name?: string;
+        phone: string;
+    };
+    profile?: {
+        work_type?: string;
+        weekly_income_estimate?: number;
+        income_variability?: string;
+    };
+    trustScore: {
+        score: number;
+        credit_limit: number;
+        total_loans: number;
+        successful_repayments: number;
+        late_repayments: number;
+        defaults: number;
+    };
+    loanHistory: Array<{
+        amount: number;
+        repaid_on_time: boolean;
+        repaid_at: string;
+    }>;
+    currentLimit: number;
+}
+
+const CREDIT_INCREASE_PROMPT = `You are Kredi's credit risk analyst. Evaluate if this user deserves a significant credit limit increase.
+
+CONTEXT: You are evaluating AFTER a successful repayment. The user already got a small +5% bonus. You're deciding if they deserve a LARGER increase.
+
+EVALUATION CRITERIA:
+1. Payment History: On-time rate, consistency, total loans
+2. Income vs Credit: Is their limit appropriate for their income?
+3. Trust Score: Higher scores = more trust
+4. Risk Signals: Late payments, income variability
+
+DECISION RULES:
+- DO NOT offer increase if: any late payments, defaults, or score < 400
+- SMALL increase (10-20%): Good history, stable income, score 400-600
+- MEDIUM increase (20-50%): Excellent history (3+ on-time), score 600-800
+- LARGE increase (50-100%): Outstanding history (5+ on-time), score 800+
+
+MAX LIMITS BY TIER:
+- <3 successful loans: max $30
+- 3-9 successful loans: max $100
+- 10+ successful loans: max $500
+
+If offering increase, call offer_credit_increase with new_limit and reason.
+If not appropriate, call no_increase_needed with reason.
+
+Be conservative. It's better to reward users gradually than over-extend.`;
+
+/**
+ * Evaluate if user should receive a larger AI-driven credit increase
+ */
+export async function evaluateCreditIncrease(
+    context: CreditEvaluationContext
+): Promise<{
+    shouldOffer: boolean;
+    newLimit?: number;
+    reason: string;
+}> {
+    const ai = getGenAI();
+
+    const creditIncreaseTools = [
+        {
+            functionDeclarations: [
+                {
+                    name: 'offer_credit_increase',
+                    description: 'Offer the user a credit limit increase',
+                    parameters: {
+                        type: SchemaType.OBJECT,
+                        properties: {
+                            new_limit: {
+                                type: SchemaType.NUMBER,
+                                description: 'New credit limit to offer (in USD)',
+                            },
+                            reason: {
+                                type: SchemaType.STRING,
+                                description: 'Brief explanation for the increase',
+                            },
+                        },
+                        required: ['new_limit', 'reason'],
+                    },
+                },
+                {
+                    name: 'no_increase_needed',
+                    description: 'Decline to offer a credit increase at this time',
+                    parameters: {
+                        type: SchemaType.OBJECT,
+                        properties: {
+                            reason: {
+                                type: SchemaType.STRING,
+                                description: 'Brief explanation for not offering increase',
+                            },
+                        },
+                        required: ['reason'],
+                    },
+                },
+            ],
+        },
+    ];
+
+    const model = ai.getGenerativeModel({
+        model: 'gemini-3-flash-preview',
+        systemInstruction: CREDIT_INCREASE_PROMPT,
+        tools: creditIncreaseTools as unknown as Parameters<typeof ai.getGenerativeModel>[0]['tools'],
+    });
+
+    const contextMessage = `
+Evaluate this user for a credit limit increase:
+
+USER PROFILE:
+- Name: ${context.user.name || 'Unknown'}
+- Work: ${context.profile?.work_type || 'Unknown'}
+- Weekly Income: $${context.profile?.weekly_income_estimate || 'Unknown'}
+- Income Stability: ${context.profile?.income_variability || 'Unknown'}
+
+CREDIT PROFILE:
+- Trust Score: ${context.trustScore.score}/1000
+- Current Limit: $${context.currentLimit}
+- Total Loans: ${context.trustScore.total_loans}
+- On-Time Repayments: ${context.trustScore.successful_repayments}
+- Late Repayments: ${context.trustScore.late_repayments}
+- Defaults: ${context.trustScore.defaults}
+
+RECENT LOAN HISTORY:
+${context.loanHistory.map(l =>
+        `- $${l.amount} - ${l.repaid_on_time ? '✓ On Time' : '✗ Late'} (${l.repaid_at})`
+    ).join('\n') || 'No history available'}
+
+Based on this profile, should this user receive a significant credit limit increase?`;
+
+    try {
+        const result = await model.generateContent(contextMessage);
+        const response = result.response;
+
+        const functionCalls = response.functionCalls();
+        if (functionCalls && functionCalls.length > 0) {
+            const fc = functionCalls[0];
+            if (fc.name === 'offer_credit_increase') {
+                const args = fc.args as { new_limit: number; reason: string };
+                return {
+                    shouldOffer: true,
+                    newLimit: args.new_limit,
+                    reason: args.reason,
+                };
+            } else {
+                const args = fc.args as { reason: string };
+                return {
+                    shouldOffer: false,
+                    reason: args.reason,
+                };
+            }
+        }
+
+        return {
+            shouldOffer: false,
+            reason: 'Unable to evaluate at this time',
+        };
+    } catch (error) {
+        console.error('Credit evaluation error:', error);
+        return {
+            shouldOffer: false,
+            reason: 'Evaluation service unavailable',
+        };
+    }
+}
+
+/**
  * Check if Gemini is configured
  */
 export function isGeminiConfigured(): boolean {

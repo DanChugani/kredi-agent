@@ -44,16 +44,34 @@ function OnboardingContent() {
     const chatEndRef = useRef<HTMLDivElement>(null);
 
     // If user is already logged in with credit, redirect to dashboard
-    // If logged in but no credit, go to chat for credit application
+    // If logged in but no credit, check profile completion via API
     useEffect(() => {
         if (user && step === 'welcome') {
             if (trustScore && trustScore.credit_limit > 0) {
                 // User has credit, send to dashboard
                 router.push('/dashboard');
             } else {
-                // User needs to complete onboarding
-                resetChat();
-                setStep('chat');
+                // Check if profile is complete by fetching from API
+                fetch('/api/user/profile-status', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ userId: user.id })
+                })
+                    .then(res => res.json())
+                    .then(data => {
+                        if (!data.profileComplete) {
+                            // Profile not complete - go to form
+                            setStep('profile');
+                        } else {
+                            // Profile complete - go to chat for credit
+                            resetChat();
+                            setStep('chat');
+                        }
+                    })
+                    .catch(() => {
+                        // On error, default to profile form
+                        setStep('profile');
+                    });
             }
         }
     }, [user, trustScore, step, resetChat, router]);
@@ -123,12 +141,13 @@ function OnboardingContent() {
             setTrustScore(data.trustScore);
             setToken(data.token);
 
-            if (data.isNewUser) {
-                if (data.user?.name && data.user?.onboarding_completed === false) {
-                    setStep('chat');
-                } else {
-                    setStep('profile');
-                }
+            if (data.isNewUser || !data.profileComplete) {
+                // New users or users without complete profile go to profile form
+                setStep('profile');
+            } else if (!data.trustScore?.credit_limit) {
+                // Returning user with complete profile but no credit - go to chat
+                resetChat();
+                setStep('chat');
             } else {
                 router.push('/dashboard');
             }

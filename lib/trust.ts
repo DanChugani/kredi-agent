@@ -65,10 +65,14 @@ export function calculateCreditLimit(trustScore: TrustScore): number {
 
 /**
  * Update trust score after a repayment
+ * @param trustScore Current trust score
+ * @param isOnTime Whether the repayment was on time
+ * @param repaidAmount The amount that was repaid (for credit limit bonus)
  */
 export function updateTrustScoreOnRepayment(
     trustScore: TrustScore,
-    isOnTime: boolean
+    isOnTime: boolean,
+    repaidAmount?: number
 ): Partial<TrustScore> {
     const updates: Partial<TrustScore> = {
         last_updated: new Date().toISOString(),
@@ -78,17 +82,40 @@ export function updateTrustScoreOnRepayment(
         // Successful on-time repayment
         updates.successful_repayments = trustScore.successful_repayments + 1;
         updates.score = Math.min(1000, trustScore.score + 50);
+
+        // Formula-based credit increase: +5% of repaid amount for on-time payments
+        // This rewards users proportionally to their repayment behavior
+        const bonusIncrease = repaidAmount ? Math.round(repaidAmount * 0.05 * 100) / 100 : 0;
+
+        // Recalculate base credit limit
+        const newTrustScore = { ...trustScore, ...updates };
+        const baseLimit = calculateCreditLimit(newTrustScore as TrustScore);
+
+        // Add bonus on top of base limit (cap at tier maximum)
+        updates.credit_limit = Math.min(
+            baseLimit + bonusIncrease,
+            getMaxLimitForTier(newTrustScore.successful_repayments as number)
+        );
     } else {
-        // Late repayment
+        // Late repayment - no bonus
         updates.late_repayments = trustScore.late_repayments + 1;
         updates.score = Math.max(0, trustScore.score - 100);
+
+        // Recalculate credit limit (may decrease)
+        const newTrustScore = { ...trustScore, ...updates };
+        updates.credit_limit = calculateCreditLimit(newTrustScore as TrustScore);
     }
 
-    // Recalculate credit limit based on new values
-    const newTrustScore = { ...trustScore, ...updates };
-    updates.credit_limit = calculateCreditLimit(newTrustScore as TrustScore);
-
     return updates;
+}
+
+/**
+ * Get maximum credit limit for a user's tier
+ */
+export function getMaxLimitForTier(successfulRepayments: number): number {
+    if (successfulRepayments < 3) return 30;
+    if (successfulRepayments < 10) return 100;
+    return 500;
 }
 
 /**

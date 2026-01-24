@@ -5,6 +5,7 @@ export interface User {
   phone: string;
   name?: string;
   phone_verified: boolean;
+  onboarding_completed?: boolean;
   created_at: string;
   updated_at: string;
 }

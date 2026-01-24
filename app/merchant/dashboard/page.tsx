@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { useMerchantAuth } from '@/hooks/useAuth';
 import { StatsCard } from '@/components/merchant/StatsCard';
-import { BottomNav } from '@/components/merchant/BottomNav';
+import { MerchantLayout } from '@/components/merchant/MerchantLayout';
 
 interface Activity {
     id: string;
@@ -17,7 +17,7 @@ interface Activity {
 
 export default function MerchantDashboardPage() {
     const router = useRouter();
-    const { merchantId, businessName, logout } = useMerchantAuth();
+    const { merchantId, businessName } = useMerchantAuth();
     const [activities, setActivities] = useState<Activity[]>([]);
 
     useEffect(() => {
@@ -25,11 +25,6 @@ export default function MerchantDashboardPage() {
             router.push('/merchant/login');
         }
     }, [merchantId, router]);
-
-    const handleLogout = () => {
-        logout();
-        router.push('/merchant/login');
-    };
 
     if (!merchantId) {
         return (
@@ -40,31 +35,19 @@ export default function MerchantDashboardPage() {
     }
 
     return (
-        <div className="min-h-screen bg-gray-950 pb-24">
-            {/* Header */}
-            <div className="p-4 border-b border-gray-800">
-                <div className="flex items-center justify-between">
-                    <div>
-                        <p className="text-gray-400 text-sm">Welcome back</p>
-                        <h1 className="text-xl font-bold">{businessName}</h1>
-                    </div>
-                    <button
-                        onClick={handleLogout}
-                        className="p-2 text-gray-500 hover:text-gray-300 transition-colors"
-                    >
-                        <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-                        </svg>
-                    </button>
+        <MerchantLayout>
+            <div className="p-4 md:p-8">
+                {/* Welcome Header - Desktop only */}
+                <div className="hidden md:block mb-8">
+                    <h1 className="text-2xl font-bold">Welcome back, {businessName}</h1>
+                    <p className="text-gray-400">Here's what's happening with your store today.</p>
                 </div>
-            </div>
 
-            <div className="p-4">
-                {/* Stats */}
+                {/* Stats Grid - responsive */}
                 <motion.div
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className="grid grid-cols-2 gap-3 mb-6"
+                    className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-6 mb-6"
                 >
                     <StatsCard
                         label="Today's Sales"
@@ -86,9 +69,29 @@ export default function MerchantDashboardPage() {
                             </svg>
                         }
                     />
+                    <StatsCard
+                        label="This Week"
+                        value="$0.00"
+                        sublabel="0 orders"
+                        icon={
+                            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                            </svg>
+                        }
+                    />
+                    <StatsCard
+                        label="Active Loans"
+                        value="0"
+                        sublabel="Outstanding"
+                        icon={
+                            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
+                            </svg>
+                        }
+                    />
                 </motion.div>
 
-                {/* Quick Actions */}
+                {/* Quick Actions - responsive */}
                 <motion.div
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -96,7 +99,7 @@ export default function MerchantDashboardPage() {
                     className="bg-gradient-to-br from-emerald-600 to-emerald-800 rounded-3xl p-6 mb-6"
                 >
                     <h2 className="text-lg font-semibold mb-3">Quick Actions</h2>
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                         <button
                             onClick={() => router.push('/merchant/invoice/new')}
                             className="flex flex-col items-center gap-2 p-4 bg-white/10 rounded-2xl hover:bg-white/20 transition-colors"
@@ -118,6 +121,29 @@ export default function MerchantDashboardPage() {
                                 </svg>
                             </div>
                             <span className="text-sm font-medium">Confirm Repayments</span>
+                        </button>
+                        <button
+                            onClick={() => alert('Transaction history coming soon!')}
+                            className="hidden md:flex flex-col items-center gap-2 p-4 bg-white/10 rounded-2xl hover:bg-white/20 transition-colors"
+                        >
+                            <div className="w-12 h-12 rounded-xl bg-white/20 flex items-center justify-center">
+                                <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                                </svg>
+                            </div>
+                            <span className="text-sm font-medium">History</span>
+                        </button>
+                        <button
+                            onClick={() => alert('Settings coming soon!')}
+                            className="hidden md:flex flex-col items-center gap-2 p-4 bg-white/10 rounded-2xl hover:bg-white/20 transition-colors"
+                        >
+                            <div className="w-12 h-12 rounded-xl bg-white/20 flex items-center justify-center">
+                                <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                </svg>
+                            </div>
+                            <span className="text-sm font-medium">Settings</span>
                         </button>
                     </div>
                 </motion.div>
@@ -151,8 +177,8 @@ export default function MerchantDashboardPage() {
                                 >
                                     <div className="flex items-center gap-3">
                                         <div className={`w-10 h-10 rounded-full flex items-center justify-center ${activity.type === 'payment'
-                                                ? 'bg-emerald-500/20 text-emerald-400'
-                                                : 'bg-blue-500/20 text-blue-400'
+                                            ? 'bg-emerald-500/20 text-emerald-400'
+                                            : 'bg-blue-500/20 text-blue-400'
                                             }`}>
                                             {activity.type === 'payment' ? (
                                                 <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -181,8 +207,6 @@ export default function MerchantDashboardPage() {
                     )}
                 </motion.div>
             </div>
-
-            <BottomNav />
-        </div>
+        </MerchantLayout>
     );
 }

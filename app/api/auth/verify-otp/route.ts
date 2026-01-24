@@ -95,12 +95,24 @@ export async function POST(request: Request) {
             .eq('user_id', user.id)
             .single();
 
+        // Get user profile to check if onboarding form was completed
+        const { data: userProfile } = await supabaseAdmin
+            .from('user_profiles')
+            .select('*')
+            .eq('user_id', user.id)
+            .single();
+
+        // Profile is complete if work_type is filled in
+        const profileComplete = !!(userProfile?.work_type);
+
         // Generate simple token (in production, use JWT)
         const token = uuidv4();
 
         return NextResponse.json({
             user,
             trustScore,
+            userProfile,
+            profileComplete,
             isNewUser,
             token,
         });
