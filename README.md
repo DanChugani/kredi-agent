@@ -1,36 +1,41 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Tender deadline validation
 
-## Getting Started
+**Dan Chugani · Northmind Labs** | Python 3.11+ · Synthetic data · No API keys
 
-First, run the development server:
+A tender closes on January 12. An amendment moves the deadline to January 19. An AI assistant returns the original date with a perfectly accurate quotation. Should that date enter the bid calendar? This standalone Python demo checks the proposed date and source quote before a reviewer acts.
+
+## Run the demo and tests
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+git clone --single-branch --branch deadline-validation https://github.com/DanChugani/kredi-agent.git deadline-validation
+cd deadline-validation
+python3 evidence.py
+python3 -m unittest -v
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Decision flow
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+[Review logic](evidence.py) · [Regression tests](test_labs.py)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```mermaid
+flowchart TD
+    A[Notice and amendments] --> B[Parse dated clauses]
+    B --> C[Resolve revisions]
+    C --> D{One controlling date?}
+    D -->|No| E[Human review]
+    D -->|Yes| F{Candidate and quote match?}
+    F -->|No| E
+    F -->|Yes| G[Supported draft]
+```
 
-## Learn More
+| Proposed date | Verbatim evidence | Result |
+|---|---|---|
+| 2027-01-12 | Bids close 2027-01-12. | REVIEW_EVIDENCE |
+| 2027-01-19 | Revised closing date 2027-01-19. | SUPPORTED |
 
-To learn more about Next.js, take a look at the following resources:
+The validator compares a simulated model response against the active clause. Reordering the document leaves the result unchanged. Two distinct revised dates trigger review even if one matches the proposed answer.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+**Boundary.** The example recognizes two English clause formats, one per line, with ISO dates. Other wording can go undetected. A real pilot would require document version tracking, page anchors, coverage checks and a reviewer before calendar updates. No external writes occur here.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+[All document AI demos](https://github.com/DanChugani/kredi-agent/tree/ai-labs)
